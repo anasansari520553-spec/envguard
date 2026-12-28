@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.0] - 2026-12-28
+
+### Added
+- `envguard sync` command (and `sync_env()` API) to append keys missing from `.env` using `.env.example` values while preserving existing lines and comments.
+- `--dry-run` flag for `envguard sync` to preview changes without modifying `.env`.
+- `.pre-commit-hooks.yaml` exposing the `envguard-scan` hook for pre-commit secret checks on env templates.
+
 ## [0.1.0] - 2026-12-28
 
 ### Added

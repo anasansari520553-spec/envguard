@@ -1,0 +1,8 @@
+- id: envguard-scan
+  name: envguard secret scan
+  description: Scan .env.example and env template files for accidentally committed secrets.
+  entry: envguard scan
+  language: python
+  types: [text]
+  files: (^|/)\.env(\..+)?$
+  exclude: (^|/)\.env$

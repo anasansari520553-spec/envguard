@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 
 from . import __version__
-from .checker import Report, check_env, generate_example, scan_secrets
+from .checker import Report, check_env, generate_example, scan_secrets, sync_env
 
 
 def _print_report(report: Report, *, as_json: bool) -> None:
@@ -78,6 +78,27 @@ def _cmd_init(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_sync(args: argparse.Namespace) -> int:
+    env_file = Path(args.env)
+    example_file = Path(args.example)
+    if not example_file.exists():
+        print(f"Error: example file not found: {example_file}", file=sys.stderr)
+        return 2
+
+    missing = sync_env(env_file, example_file, dry_run=args.dry_run)
+    if not missing:
+        print(f"OK: {env_file} is already in sync with {example_file}.")
+        return 0
+
+    if args.dry_run:
+        print(f"Would add {len(missing)} missing key(s) to {env_file}:")
+    else:
+        print(f"Added {len(missing)} missing key(s) to {env_file}:")
+    for key in missing:
+        print(f"  + {key}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="envguard",
@@ -131,6 +152,22 @@ def build_parser() -> argparse.ArgumentParser:
         "--force", action="store_true", help="Overwrite output file if it exists"
     )
     p_init.set_defaults(func=_cmd_init)
+
+    p_sync = sub.add_parser(
+        "sync", help="Append missing keys from .env.example into .env"
+    )
+    p_sync.add_argument("--env", default=".env", help="Path to .env file (default: .env)")
+    p_sync.add_argument(
+        "--example",
+        default=".env.example",
+        help="Path to example template (default: .env.example)",
+    )
+    p_sync.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Show which keys would be added without modifying .env",
+    )
+    p_sync.set_defaults(func=_cmd_sync)
 
     return parser
 

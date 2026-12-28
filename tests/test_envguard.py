@@ -7,7 +7,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from envguard.checker import check_env, generate_example, scan_secrets
+from envguard.checker import check_env, generate_example, scan_secrets, sync_env
 from envguard.cli import main
 from envguard.parser import parse_env_text
 from envguard.rules import validate_value
@@ -123,6 +123,33 @@ class CheckerAndCliTests(unittest.TestCase):
             self.assertTrue(out.exists())
             payload = json.loads(json.dumps(check_env(env, example).to_dict()))
             self.assertTrue(payload["ok"])
+
+    def test_sync_env_dry_run_and_append(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            example = root / ".env.example"
+            env = root / ".env"
+
+            example.write_text(
+                "PORT=3000\nNEW_FLAG=true\nGREETING=\"hello world\"\n",
+                encoding="utf-8",
+            )
+            env.write_text("# Keep my comment\nPORT=8080\n", encoding="utf-8")
+
+            preview = sync_env(env, example, dry_run=True)
+            self.assertEqual(preview, ["NEW_FLAG", "GREETING"])
+            self.assertNotIn("NEW_FLAG", env.read_text(encoding="utf-8"))
+
+            rc = main(["sync", "--env", str(env), "--example", str(example)])
+            self.assertEqual(rc, 0)
+            updated = env.read_text(encoding="utf-8")
+            self.assertIn("# Keep my comment", updated)
+            self.assertIn("PORT=8080", updated)
+            self.assertIn("NEW_FLAG=true", updated)
+            self.assertIn('GREETING="hello world"', updated)
+
+            # Second sync should be a no-op.
+            self.assertEqual(sync_env(env, example), [])
 
 
 if __name__ == "__main__":

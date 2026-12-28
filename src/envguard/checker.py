@@ -167,3 +167,40 @@ def generate_example(env_path: str | Path) -> str:
             lines.append(f"{entry.key}={safe_value}")
     lines.append("")
     return "\n".join(lines)
+
+
+def sync_env(
+    env_path: str | Path,
+    example_path: str | Path,
+    *,
+    dry_run: bool = False,
+) -> list[str]:
+    """Append keys missing from env_path using values from example_path.
+
+    Preserves all existing lines, comments, and values in env_path untouched.
+    Returns the list of missing keys that were added (or would be added on dry_run).
+    """
+    env_file = Path(env_path)
+    example_file = Path(example_path)
+
+    env_entries, _ = parse_env_file(env_file) if env_file.exists() else ({}, [])
+    example_entries, _ = parse_env_file(example_file)
+
+    missing = [key for key in example_entries if key not in env_entries]
+    if not missing or dry_run:
+        return missing
+
+    lines_to_add = ["", "# Added by envguard sync"]
+    for key in missing:
+        entry = example_entries[key]
+        if entry.quoted:
+            lines_to_add.append(f'{key}="{entry.value}"')
+        else:
+            lines_to_add.append(f"{key}={entry.value}")
+    lines_to_add.append("")
+
+    existing_text = env_file.read_text(encoding="utf-8") if env_file.exists() else ""
+    if existing_text and not existing_text.endswith("\n"):
+        existing_text += "\n"
+    env_file.write_text(existing_text + "\n".join(lines_to_add), encoding="utf-8")
+    return missing

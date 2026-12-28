@@ -9,7 +9,8 @@ Zero-dependency CLI to validate `.env` files against `.env.example`, catch confi
 - **Inline type rules** — validate `int`, `float`, `port`, `bool`, `url`, `email`, `minlen`, and `enum` right inside `.env.example` comments.
 - **Secret scanning** — flags accidentally committed API keys and tokens in `.env.example`.
 - **Safe template generation** — `envguard init` creates a redacted `.env.example` from your local `.env`.
-- **CI-friendly** — clear exit codes (`0` pass, `1` validation error, `2` file error) and `--json` output.
+- **Safe sync** — `envguard sync` appends missing keys from `.env.example` into `.env` (with `--dry-run`) without touching existing values.
+- **Pre-commit & CI-friendly** — ships `.pre-commit-hooks.yaml`, clear exit codes (`0` pass, `1` validation error, `2` file error), and `--json` output.
 
 ## Installation
 
@@ -71,6 +72,27 @@ envguard init --env .env --output .env.example
 ```
 
 Automatically redacts values for sensitive keys (`SECRET`, `TOKEN`, `PASSWORD`, `API_KEY`, etc.) or values matching secret patterns.
+
+### 5. Sync missing keys into `.env`
+
+```bash
+envguard sync --dry-run
+envguard sync --env .env --example .env.example
+```
+
+Appends keys present in `.env.example` that are missing from `.env` while keeping your existing lines, comments, and values intact.
+
+### 6. Use with `pre-commit`
+
+Add this to your `.pre-commit-config.yaml`:
+
+```yaml
+repos:
+  - repo: https://github.com/anasansari520553-spec/envguard
+    rev: v0.2.0
+    hooks:
+      - id: envguard-scan
+```
 
 ## GitHub Actions Example
 
