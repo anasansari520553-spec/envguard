@@ -1,0 +1,141 @@
+"""Command-line interface for envguard."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import sys
+
+from . import __version__
+from .checker import Report, check_env, generate_example, scan_secrets
+
+
+def _print_report(report: Report, *, as_json: bool) -> None:
+    if as_json:
+        print(json.dumps(report.to_dict(), indent=2))
+        return
+
+    if not report.findings:
+        print(f"OK: {report.env_file} passed all checks.")
+        return
+
+    for f in report.findings:
+        loc = f":{f.line}" if f.line is not None else ""
+        print(f"[{f.severity.upper()}] {f.code}{loc} — {f.message}")
+
+    print(
+        f"\nSummary: {len(report.errors)} error(s), {len(report.warnings)} warning(s)."
+    )
+
+
+def _cmd_check(args: argparse.Namespace) -> int:
+    env_file = Path(args.env)
+    example_file = Path(args.example)
+    if not env_file.exists():
+        print(f"Error: env file not found: {env_file}", file=sys.stderr)
+        return 2
+    if not example_file.exists():
+        print(f"Error: example file not found: {example_file}", file=sys.stderr)
+        return 2
+
+    report = check_env(
+        env_file,
+        example_file,
+        strict=args.strict,
+        allow_empty=args.allow_empty,
+    )
+    _print_report(report, as_json=args.json)
+    return 0 if report.ok else 1
+
+
+def _cmd_scan(args: argparse.Namespace) -> int:
+    target = Path(args.file)
+    if not target.exists():
+        print(f"Error: file not found: {target}", file=sys.stderr)
+        return 2
+
+    report = scan_secrets(target)
+    _print_report(report, as_json=args.json)
+    return 0 if report.ok else 1
+
+
+def _cmd_init(args: argparse.Namespace) -> int:
+    env_file = Path(args.env)
+    out_file = Path(args.output)
+    if not env_file.exists():
+        print(f"Error: env file not found: {env_file}", file=sys.stderr)
+        return 2
+    if out_file.exists() and not args.force:
+        print(
+            f"Error: output file already exists: {out_file} (use --force to overwrite)",
+            file=sys.stderr,
+        )
+        return 2
+
+    out_file.write_text(generate_example(env_file), encoding="utf-8")
+    print(f"Wrote redacted template to {out_file}")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="envguard",
+        description="Zero-dependency .env validator, drift checker, and secret scanner.",
+    )
+    parser.add_argument(
+        "-V", "--version", action="version", version=f"%(prog)s {__version__}"
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_check = sub.add_parser("check", help="Validate .env against .env.example")
+    p_check.add_argument("--env", default=".env", help="Path to .env file (default: .env)")
+    p_check.add_argument(
+        "--example",
+        default=".env.example",
+        help="Path to example template (default: .env.example)",
+    )
+    p_check.add_argument(
+        "--strict",
+        action="store_true",
+        help="Treat extra keys and empty values as errors",
+    )
+    p_check.add_argument(
+        "--allow-empty",
+        action="store_true",
+        help="Do not flag empty values as warnings",
+    )
+    p_check.add_argument("--json", action="store_true", help="Output report as JSON")
+    p_check.set_defaults(func=_cmd_check)
+
+    p_scan = sub.add_parser("scan", help="Scan an env file for leaked secrets")
+    p_scan.add_argument(
+        "file",
+        nargs="?",
+        default=".env.example",
+        help="File to scan (default: .env.example)",
+    )
+    p_scan.add_argument("--json", action="store_true", help="Output report as JSON")
+    p_scan.set_defaults(func=_cmd_scan)
+
+    p_init = sub.add_parser(
+        "init", help="Generate a redacted .env.example from an existing .env file"
+    )
+    p_init.add_argument("--env", default=".env", help="Source .env file (default: .env)")
+    p_init.add_argument(
+        "--output",
+        default=".env.example",
+        help="Destination file (default: .env.example)",
+    )
+    p_init.add_argument(
+        "--force", action="store_true", help="Overwrite output file if it exists"
+    )
+    p_init.set_defaults(func=_cmd_init)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    return int(args.func(args))
