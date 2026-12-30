@@ -10,6 +10,7 @@ Zero-dependency CLI to validate `.env` files against `.env.example`, catch confi
 - **Secret scanning** — flags accidentally committed API keys and tokens in `.env.example`.
 - **Safe template generation** — `envguard init` creates a redacted `.env.example` from your local `.env`.
 - **Safe sync** — `envguard sync` appends missing keys from `.env.example` into `.env` (with `--dry-run`) without touching existing values.
+- **Secret-safe diff** — `envguard diff` compares two env files with values redacted by default (`--show-values` to opt in, `--exit-code` for CI).
 - **Pre-commit & CI-friendly** — ships `.pre-commit-hooks.yaml`, clear exit codes (`0` pass, `1` validation error, `2` file error), and `--json` output.
 
 ## Installation
@@ -82,14 +83,24 @@ envguard sync --env .env --example .env.example
 
 Appends keys present in `.env.example` that are missing from `.env` while keeping your existing lines, comments, and values intact.
 
-### 6. Use with `pre-commit`
+### 6. Diff two env files safely
+
+```bash
+envguard diff .env.staging .env.production
+envguard diff .env.staging .env.production --json --exit-code
+envguard diff .env.staging .env.production --show-values
+```
+
+Values for changed keys are redacted by default so secrets are not printed into CI logs.
+
+### 7. Use with `pre-commit`
 
 Add this to your `.pre-commit-config.yaml`:
 
 ```yaml
 repos:
   - repo: https://github.com/anasansari520553-spec/envguard
-    rev: v0.2.0
+    rev: v0.3.0
     hooks:
       - id: envguard-scan
 ```

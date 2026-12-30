@@ -204,3 +204,66 @@ def sync_env(
         existing_text += "\n"
     env_file.write_text(existing_text + "\n".join(lines_to_add), encoding="utf-8")
     return missing
+
+
+@dataclass
+class DiffResult:
+    """Structured difference between two env files."""
+
+    left_file: str
+    right_file: str
+    added: list[str] = field(default_factory=list)
+    removed: list[str] = field(default_factory=list)
+    changed: list[str] = field(default_factory=list)
+    left_values: dict[str, str] = field(default_factory=dict)
+    right_values: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def has_changes(self) -> bool:
+        return bool(self.added or self.removed or self.changed)
+
+    def to_dict(self, *, show_values: bool = False) -> dict[str, object]:
+        data: dict[str, object] = {
+            "left_file": self.left_file,
+            "right_file": self.right_file,
+            "has_changes": self.has_changes,
+            "added": self.added,
+            "removed": self.removed,
+            "changed": self.changed,
+        }
+        if show_values:
+            data["changes"] = {
+                key: {
+                    "left": self.left_values.get(key),
+                    "right": self.right_values.get(key),
+                }
+                for key in self.changed
+            }
+        return data
+
+
+def diff_env(left_path: str | Path, right_path: str | Path) -> DiffResult:
+    """Compare two env files and return added, removed, and changed keys."""
+    left_file = Path(left_path)
+    right_file = Path(right_path)
+
+    left_entries, _ = parse_env_file(left_file)
+    right_entries, _ = parse_env_file(right_file)
+
+    added = sorted(key for key in right_entries if key not in left_entries)
+    removed = sorted(key for key in left_entries if key not in right_entries)
+    changed = sorted(
+        key
+        for key in left_entries
+        if key in right_entries and left_entries[key].value != right_entries[key].value
+    )
+
+    return DiffResult(
+        left_file=str(left_file),
+        right_file=str(right_file),
+        added=added,
+        removed=removed,
+        changed=changed,
+        left_values={k: left_entries[k].value for k in changed},
+        right_values={k: right_entries[k].value for k in changed},
+    )

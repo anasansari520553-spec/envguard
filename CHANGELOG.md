@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.0] - 2026-12-30
+
+### Added
+- `envguard diff <left> <right>` command (and `diff_env()` / `DiffResult` API) to compare two env files and report added, removed, and changed keys.
+- Safe redaction by default for changed values so secrets never leak in terminal or CI logs; opt in with `--show-values`.
+- `--exit-code` and `--json` flags for `envguard diff` in CI pipelines.
+
 ## [0.2.0] - 2026-12-28
 
 ### Added

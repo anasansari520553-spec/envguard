@@ -7,7 +7,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from envguard.checker import check_env, generate_example, scan_secrets, sync_env
+from envguard.checker import check_env, diff_env, generate_example, scan_secrets, sync_env
 from envguard.cli import main
 from envguard.parser import parse_env_text
 from envguard.rules import validate_value
@@ -150,6 +150,34 @@ class CheckerAndCliTests(unittest.TestCase):
 
             # Second sync should be a no-op.
             self.assertEqual(sync_env(env, example), [])
+
+    def test_diff_env_redacts_by_default_and_exit_code(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            left = root / ".env.staging"
+            right = root / ".env.production"
+
+            left.write_text("PORT=3000\nOLD_KEY=1\nAPI_TOKEN=stage_secret\n", encoding="utf-8")
+            right.write_text("PORT=3000\nNEW_KEY=2\nAPI_TOKEN=prod_secret\n", encoding="utf-8")
+
+            result = diff_env(left, right)
+            self.assertTrue(result.has_changes)
+            self.assertEqual(result.added, ["NEW_KEY"])
+            self.assertEqual(result.removed, ["OLD_KEY"])
+            self.assertEqual(result.changed, ["API_TOKEN"])
+
+            redacted_dict = result.to_dict(show_values=False)
+            self.assertNotIn("changes", redacted_dict)
+
+            revealed_dict = result.to_dict(show_values=True)
+            self.assertEqual(
+                revealed_dict["changes"],
+                {"API_TOKEN": {"left": "stage_secret", "right": "prod_secret"}},
+            )
+
+            self.assertEqual(main(["diff", str(left), str(right)]), 0)
+            self.assertEqual(main(["diff", str(left), str(right), "--exit-code"]), 1)
+            self.assertEqual(main(["diff", str(left), str(left), "--exit-code"]), 0)
 
 
 if __name__ == "__main__":

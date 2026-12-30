@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 
 from . import __version__
-from .checker import Report, check_env, generate_example, scan_secrets, sync_env
+from .checker import Report, check_env, diff_env, generate_example, scan_secrets, sync_env
 
 
 def _print_report(report: Report, *, as_json: bool) -> None:
@@ -99,6 +99,43 @@ def _cmd_sync(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_diff(args: argparse.Namespace) -> int:
+    left_file = Path(args.left)
+    right_file = Path(args.right)
+    if not left_file.exists():
+        print(f"Error: file not found: {left_file}", file=sys.stderr)
+        return 2
+    if not right_file.exists():
+        print(f"Error: file not found: {right_file}", file=sys.stderr)
+        return 2
+
+    diff = diff_env(left_file, right_file)
+    if args.json:
+        print(json.dumps(diff.to_dict(show_values=args.show_values), indent=2))
+        return 1 if (args.exit_code and diff.has_changes) else 0
+
+    if not diff.has_changes:
+        print(f"OK: {left_file} and {right_file} have identical keys and values.")
+        return 0
+
+    for key in diff.added:
+        print(f"+ {key} (added in {right_file.name})")
+    for key in diff.removed:
+        print(f"- {key} (removed from {right_file.name})")
+    for key in diff.changed:
+        if args.show_values:
+            old_val = diff.left_values[key]
+            new_val = diff.right_values[key]
+            print(f"~ {key}: {old_val!r} -> {new_val!r}")
+        else:
+            print(f"~ {key} (value changed; pass --show-values to reveal)")
+
+    print(
+        f"\nSummary: {len(diff.added)} added, {len(diff.removed)} removed, {len(diff.changed)} changed."
+    )
+    return 1 if args.exit_code else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="envguard",
@@ -168,6 +205,24 @@ def build_parser() -> argparse.ArgumentParser:
         help="Show which keys would be added without modifying .env",
     )
     p_sync.set_defaults(func=_cmd_sync)
+
+    p_diff = sub.add_parser(
+        "diff", help="Compare two env files (values redacted by default)"
+    )
+    p_diff.add_argument("left", help="Base env file (e.g. .env.example or .env.staging)")
+    p_diff.add_argument("right", help="Target env file (e.g. .env or .env.production)")
+    p_diff.add_argument(
+        "--show-values",
+        action="store_true",
+        help="Display old and new values for changed keys (use with caution)",
+    )
+    p_diff.add_argument(
+        "--exit-code",
+        action="store_true",
+        help="Return exit code 1 when differences are found (useful in CI)",
+    )
+    p_diff.add_argument("--json", action="store_true", help="Output diff as JSON")
+    p_diff.set_defaults(func=_cmd_diff)
 
     return parser
 
